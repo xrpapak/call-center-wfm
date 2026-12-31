@@ -14,7 +14,7 @@ DATA_RAW = ROOT / "data" / "raw"
 DATA_PROCESSED = ROOT / "data" / "processed"
 REPORTS = ROOT / "reports"
 SQL_DIR = ROOT / "sql"
-FIGURES = REPORTS / "figures"
+FIGURES = ROOT / "docs" / "figures"
 
 
 @dataclass(frozen=True)

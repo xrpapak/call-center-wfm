@@ -1,4 +1,4 @@
-.PHONY: setup pipeline test dashboard all clean
+.PHONY: setup pipeline figures docs test dashboard all clean
 
 PY := .venv/bin/python
 export PYTHONPATH := src
@@ -11,13 +11,19 @@ setup:
 pipeline:
 	$(PY) pipeline.py
 
+figures:
+	$(PY) scripts/make_figures.py
+
+docs:
+	$(PY) scripts/make_questions_doc.py
+
 test:
 	$(PY) -m pytest tests -q
 
 dashboard:
 	$(PY) -m streamlit run dashboard/app.py
 
-all: pipeline test
+all: pipeline figures docs test
 
 clean:
 	rm -rf data/processed reports .pytest_cache

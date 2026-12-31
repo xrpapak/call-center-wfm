@@ -2,21 +2,21 @@
 -- Cost and forecasting: what does service level cost, and where is demand going?
 -- =====================================================================
 
--- @q: Q55 | Κόστος στελέχωσης ανά ημέρα (18 EUR / ώρα, 8 ώρες)
+-- @q: Q55 | Staffing cost per day (EUR 18 per hour, 8 hours)
 SELECT
     ROUND(AVG(implied_agents * 8 * 18.0), 0) AS avg_daily_staffing_cost_eur,
     ROUND(SUM(implied_agents * 8 * 18.0), 0) AS total_staffing_cost_eur,
     ROUND(AVG(implied_agents * 8 * 18.0) / NULLIF(AVG(answered_calls), 0), 2) AS cost_per_answered_call_eur
 FROM stg_calls
 
--- @q: Q56 | Κόστος εγκατάλειψης και αναμονής ανά ημέρα
+-- @q: Q56 | Abandonment and waiting cost per day
 SELECT
     ROUND(AVG(abandoned_calls * 25.0), 0) AS avg_abandonment_cost_eur,
     ROUND(SUM(abandoned_calls * 25.0), 0) AS total_abandonment_cost_eur,
     ROUND(AVG(answered_calls * (waiting_time_sec / 60.0) * 0.40), 0) AS avg_waiting_cost_eur
 FROM stg_calls
 
--- @q: Q57 | Συνολικό κόστος λειτουργίας ανά ζώνη SLA
+-- @q: Q57 | Total operating cost by service-level band
 SELECT sla_category, COUNT(*) AS days,
        ROUND(AVG(implied_agents * 8 * 18.0 + abandoned_calls * 25.0), 0) AS avg_daily_cost_eur,
        ROUND(AVG(answered_calls), 0) AS avg_answered_calls
@@ -24,7 +24,7 @@ FROM stg_calls
 GROUP BY sla_category
 ORDER BY avg_daily_cost_eur DESC
 
--- @q: Q58 | Κόστος ανά απαντημένη κλήση ανά περίοδο 30 ημερών
+-- @q: Q58 | Cost per answered call per 30-day period
 SELECT CAST(FLOOR((day_index - 1) / 30) + 1 AS INTEGER) AS period_30d,
        SUM(incoming_calls) AS calls,
        ROUND(SUM(implied_agents * 8 * 18.0) / NULLIF(SUM(answered_calls), 0), 2) AS cost_per_call_eur,
@@ -33,7 +33,7 @@ FROM stg_calls
 GROUP BY period_30d
 ORDER BY period_30d
 
--- @q: Q59 | Σφάλμα naive πρόβλεψης (χθες = αύριο) σε όλο το δείγμα
+-- @q: Q59 | Naive forecast error across the sample
 WITH lagged AS (
     SELECT day_index, incoming_calls,
            LAG(incoming_calls) OVER (ORDER BY day_index) AS prev_calls
@@ -46,7 +46,7 @@ SELECT
 FROM lagged
 WHERE prev_calls IS NOT NULL
 
--- @q: Q60 | Πρόβλεψη κινούμενου μέσου 7 ημερών και σφάλμα της
+-- @q: Q60 | Seven-day moving average forecast and its error
 WITH lagged AS (
     SELECT day_index, incoming_calls,
            AVG(incoming_calls) OVER (ORDER BY day_index ROWS BETWEEN 7 PRECEDING AND 1 PRECEDING) AS ma7
@@ -58,7 +58,7 @@ SELECT ROUND(AVG(ABS(incoming_calls - ma7)), 1) AS mae,
 FROM lagged
 WHERE ma7 IS NOT NULL
 
--- @q: Q61 | Εποχικός δείκτης θέσης στον κύκλο 7 ημερών (υπόθεση εβδομαδιαίας περιοδικότητας)
+-- @q: Q61 | Seasonal index by position in the 7-day cycle
 SELECT CAST((day_index - 1) % 7 AS INTEGER) AS cycle_position,
        COUNT(*) AS days,
        ROUND(AVG(incoming_calls), 1) AS avg_calls,
@@ -67,18 +67,18 @@ FROM stg_calls
 GROUP BY cycle_position
 ORDER BY cycle_position
 
--- @q: Q62 | Τάση όγκου κλήσεων ανά 30 ημέρες
+-- @q: Q62 | Call volume trend per 30 days
 SELECT ROUND(REGR_SLOPE(calls, period_30d), 1) AS calls_slope_per_period,
        ROUND(REGR_R2(calls, period_30d), 4) AS r_squared,
        COUNT(*) AS periods
 FROM mart_period
 
--- @q: Q63 | Πρόβλεψη όγκου επόμενης περιόδου με γραμμική τάση
+-- @q: Q63 | Next-period volume forecast with linear trend
 SELECT ROUND(REGR_INTERCEPT(calls, period_30d) + REGR_SLOPE(calls, period_30d) * (MAX(period_30d) + 1), 0) AS next_period_calls_forecast,
        ROUND(AVG(calls), 0) AS current_avg_calls
 FROM mart_period
 
--- @q: Q64 | Ημέρες όπου η υπερστελέχωση κόστισε περισσότερο από την εγκατάλειψη
+-- @q: Q64 | Days where overstaffing cost more than abandonment
 SELECT COUNT(*) AS days,
        ROUND(SUM(ABS(staffing_gap) * 8 * 18.0), 0) AS excess_staffing_cost_eur
 FROM stg_calls

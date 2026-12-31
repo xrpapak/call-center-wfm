@@ -2,7 +2,7 @@
 -- Service level: is the 80/20 contract being met, and where does it break?
 -- =====================================================================
 
--- @q: Q01 | Μέσο SLA με τυπικό σφάλμα και 95% διάστημα εμπιστοσύνης
+-- @q: Q01 | Mean SLA with standard error and 95% confidence interval
 SELECT
     ROUND(AVG(service_level) * 100, 2) AS mean_sla_pct,
     ROUND(STDDEV_SAMP(service_level) / SQRT(COUNT(*)) * 100, 2) AS standard_error_pct,
@@ -11,7 +11,7 @@ SELECT
     COUNT(*) AS days
 FROM stg_calls
 
--- @q: Q02 | Πόσες ημέρες χάνουν τον στόχο 80% και πόσο μακριά
+-- @q: Q02 | Days missing the 80% target and by how much
 SELECT
     COUNT(*) FILTER (WHERE NOT sla_met) AS days_below_target,
     ROUND(100.0 * COUNT(*) FILTER (WHERE NOT sla_met) / COUNT(*), 2) AS share_below_target_pct,
@@ -19,7 +19,7 @@ SELECT
     ROUND(MAX(sla_gap) * 100, 2) AS worst_shortfall_pp
 FROM stg_calls
 
--- @q: Q03 | Κατανομή ημερών ανά ζώνη SLA
+-- @q: Q03 | Day distribution by service-level band
 SELECT
     sla_category,
     COUNT(*) AS days,
@@ -28,7 +28,7 @@ FROM stg_calls
 GROUP BY sla_category
 ORDER BY days DESC
 
--- @q: Q04 | Οι 10 χειρότερες ημέρες ως προς SLA
+-- @q: Q04 | Ten worst days by service level
 SELECT day_index, ROUND(service_level * 100, 2) AS sla_pct,
        incoming_calls, ROUND(abandonment_rate * 100, 2) AS abandonment_pct,
        ROUND(waiting_time_sec, 0) AS wait_sec
@@ -36,14 +36,14 @@ FROM stg_calls
 ORDER BY service_level ASC
 LIMIT 10
 
--- @q: Q05 | Οι 10 καλύτερες ημέρες ως προς SLA
+-- @q: Q05 | Ten best days by service level
 SELECT day_index, ROUND(service_level * 100, 2) AS sla_pct,
        incoming_calls, ROUND(abandonment_rate * 100, 2) AS abandonment_pct
 FROM stg_calls
 ORDER BY service_level DESC
 LIMIT 10
 
--- @q: Q06 | SLA ανά τεταρτημόριο όγκου κλήσεων
+-- @q: Q06 | Service level by call-volume quartile
 SELECT volume_quartile,
        COUNT(*) AS days,
        ROUND(AVG(service_level) * 100, 2) AS avg_sla_pct,
@@ -52,20 +52,20 @@ FROM int_daily
 GROUP BY volume_quartile
 ORDER BY volume_quartile
 
--- @q: Q07 | Τάση SLA: κλίση γραμμικής παλινδρόμησης ανά ημέρα
+-- @q: Q07 | SLA trend: linear regression slope per day
 SELECT ROUND(REGR_SLOPE(service_level, day_index) * 100 * 30, 3) AS sla_slope_pp_per_30d,
        ROUND(REGR_R2(service_level, day_index), 4) AS r_squared,
        COUNT(*) AS days
 FROM stg_calls
 
--- @q: Q08 | Ημέρα με τη χαμηλότερη κυλιόμενη SLA 7 ημερών
+-- @q: Q08 | Day with the lowest 7-day rolling SLA
 SELECT day_index, ROUND(sla_rolling_7d * 100, 2) AS sla_rolling_7d_pct
 FROM int_daily
 WHERE sla_rolling_7d IS NOT NULL
 ORDER BY sla_rolling_7d ASC
 LIMIT 1
 
--- @q: Q09 | Μεταβλητότητα SLA ανά περίοδο 30 ημερών
+-- @q: Q09 | SLA volatility per 30-day period
 SELECT CAST(FLOOR((day_index - 1) / 30) + 1 AS INTEGER) AS period_30d,
        COUNT(*) AS days,
        ROUND(AVG(service_level) * 100, 2) AS avg_sla_pct,
@@ -74,7 +74,7 @@ FROM stg_calls
 GROUP BY period_30d
 ORDER BY period_30d
 
--- @q: Q10 | Μεγαλύτερες ημερήσιες πτώσεις SLA
+-- @q: Q10 | Largest day-over-day SLA drops
 SELECT day_index,
        ROUND(sla_prev_day * 100, 2) AS sla_prev_pct,
        ROUND(service_level * 100, 2) AS sla_pct,
@@ -84,7 +84,7 @@ WHERE sla_day_over_day IS NOT NULL
 ORDER BY sla_day_over_day ASC
 LIMIT 10
 
--- @q: Q11 | Συσχέτιση SLA με όγκο κλήσεων και χρόνο αναμονής
+-- @q: Q11 | SLA correlation with volume, waiting and handle time
 SELECT
     ROUND(CORR(service_level, incoming_calls), 4) AS corr_sla_vs_calls,
     ROUND(CORR(service_level, waiting_time_sec), 4) AS corr_sla_vs_wait,
@@ -92,7 +92,7 @@ SELECT
     ROUND(CORR(service_level, occupancy), 4) AS corr_sla_vs_occupancy
 FROM stg_calls
 
--- @q: Q12 | Ημέρες με SLA κάτω από 70% και ταυτόχρονα υψηλή πληρότητα
+-- @q: Q12 | Days below 70% SLA with high occupancy
 SELECT day_index, ROUND(service_level * 100, 2) AS sla_pct,
        ROUND(occupancy * 100, 1) AS occupancy_pct,
        required_agents, ROUND(implied_agents, 1) AS implied_agents
