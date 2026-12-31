@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run test suite
+        run: PYTHONPATH=src pytest tests -q
+      - name: Run the full pipeline
+        run: PYTHONPATH=src python pipeline.py
+      - name: Fail if any catalogued question broke
+        run: |
+          python - <<'PY'
+          import pandas as pd, sys
+          manifest = pd.read_csv("reports/questions/_manifest.csv")
+          failed = manifest[manifest["status"] != "ok"]
+          print(f"{len(manifest)} questions, {len(failed)} failed")
+          if len(failed):
+              print(failed[["id", "error"]].to_string(index=False))
+              sys.exit(1)
+          PY
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: reports/
